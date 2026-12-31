@@ -4,6 +4,8 @@
   "version": "${version}",
   "name": "VoiceDelete",
   "description": "Названный голосом блок или существо исчезает из чанка говорящего.",
+  "license": "MIT",
+  "contact": {"sources": "https://github.com/emeko-emeko/voicedelete"},
   "environment": "*",
   "entrypoints": {
     "main": ["dev.voicedelete.VoiceDeleteMod"],

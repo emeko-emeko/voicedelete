@@ -32,6 +32,8 @@ final class Eraser {
 	private record Job(ServerLevel level, ChunkPos chunk, Set<Block> blocks) {}
 
 	private static final Queue<Job> JOBS = new ArrayDeque<>();
+	private static final long BUDGET_NANOS = 5_000_000;
+	private static Run current;
 
 	static void erase(ServerLevel level, ChunkPos chunk, Set<String> ids) {
 		level.getEntities(EntityTypeTest.forClass(Entity.class), e -> !(e instanceof Player) && VoiceDeleteMod.erasable(e.getType())
@@ -63,43 +65,60 @@ final class Eraser {
 				&& state.getValue(BlockStateProperties.WATERLOGGED);
 	}
 
-	// shortcut: a whole chunk in one tick; spread it over ticks again if big erases stall the server
-	static void tick() {
-		Job job = JOBS.poll();
-		if (job == null) {
-			return;
+	/** A job under way: the chunk is scanned first, then the neighbours of the holes are told. */
+	private static final class Run {
+		private final Job job;
+		private final Predicate<BlockState> wanted;
+		private final Deque<BlockPos> holes = new ArrayDeque<>();
+		private int section;
+		private int block;
+
+		Run(Job job) {
+			this.job = job;
+			this.wanted = wanted(job.blocks());
 		}
-		ServerLevel level = job.level();
-		Predicate<BlockState> wanted = wanted(job.blocks());
-		LevelChunkSection[] sections = level.getChunk(job.chunk().x, job.chunk().z).getSections();
-		Deque<BlockPos> holes = new ArrayDeque<>();
-		for (int i = 0; i < sections.length; i++) {
-			// the palette tells without a scan that most sections hold nothing to erase
-			if (!sections[i].maybeHas(wanted)) {
-				continue;
-			}
-			int minY = SectionPos.sectionToBlockCoord(level.getSectionYFromSectionIndex(i));
-			for (int n = 0; n < 4096; n++) {
-				BlockPos pos = job.chunk().getBlockAt(n & 15, minY + (n >> 8), n >> 4 & 15);
-				BlockState state = level.getBlockState(pos);
-				if (!wanted.test(state)) {
-					continue;
+
+		/** One block position or one hole; false when there is nothing left. */
+		boolean step() {
+			ServerLevel level = job.level();
+			LevelChunkSection[] sections = level.getChunk(job.chunk().x, job.chunk().z).getSections();
+			if (section < sections.length) {
+				// the palette tells without a scan that most sections hold nothing to erase
+				if (block == 0 && !sections[section].maybeHas(wanted)) {
+					section++;
+					return true;
 				}
-				level.setBlock(pos, job.blocks().contains(state.getBlock()) ? Blocks.AIR.defaultBlockState()
+				int minY = SectionPos.sectionToBlockCoord(level.getSectionYFromSectionIndex(section));
+				erase(job.chunk().getBlockAt(block & 15, minY + (block >> 8), block >> 4 & 15));
+				if (++block == 4096) {
+					block = 0;
+					section++;
+				}
+				return true;
+			}
+			BlockPos hole = holes.poll();
+			if (hole == null) {
+				return false;
+			}
+			settle(hole);
+			return true;
+		}
+
+		private void erase(BlockPos pos) {
+			BlockState state = job.level().getBlockState(pos);
+			if (wanted.test(state)) {
+				job.level().setBlock(pos, job.blocks().contains(state.getBlock()) ? Blocks.AIR.defaultBlockState()
 						: state.setValue(BlockStateProperties.WATERLOGGED, false), FLAGS);
 				holes.add(pos);
 			}
 		}
-		settle(level, holes);
-	}
 
-	/**
-	 * Tells the neighbours about the holes: unsupported blocks vanish, liquids flow, sand falls. Done by hand
-	 * because the game's own shape updates drop items.
-	 */
-	private static void settle(ServerLevel level, Deque<BlockPos> holes) {
-		while (!holes.isEmpty()) {
-			BlockPos hole = holes.poll();
+		/**
+		 * Tells the neighbours about a hole: unsupported blocks vanish, liquids flow, sand falls. Done by hand
+		 * because the game's own shape updates drop items.
+		 */
+		private void settle(BlockPos hole) {
+			ServerLevel level = job.level();
 			for (Direction side : Direction.values()) {
 				BlockPos pos = hole.relative(side);
 				BlockState state = level.getBlockState(pos);
@@ -119,7 +138,25 @@ final class Eraser {
 		}
 	}
 
+	/** Works for a few milliseconds, so a big erase takes several ticks instead of stalling one. */
+	static void tick() {
+		long deadline = System.nanoTime() + BUDGET_NANOS;
+		do {
+			if (current == null) {
+				Job job = JOBS.poll();
+				if (job == null) {
+					return;
+				}
+				current = new Run(job);
+			}
+			if (!current.step()) {
+				current = null;
+			}
+		} while (System.nanoTime() < deadline);
+	}
+
 	static void clear() {
 		JOBS.clear();
+		current = null;
 	}
 }

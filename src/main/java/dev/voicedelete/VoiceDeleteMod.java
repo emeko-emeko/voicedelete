@@ -112,6 +112,7 @@ public final class VoiceDeleteMod implements ModInitializer {
 		} catch (IOException | RuntimeException e) {
 			LOG.warn("Cannot read {}", aliases.toAbsolutePath(), e);
 		}
+		Models.download(dir.resolve("models"));
 		Speech loaded = new Speech(dir.resolve("models"), catalog, onIds);
 		LOG.info("VoiceDelete knows {} phrases", catalog.size());
 		return loaded;
