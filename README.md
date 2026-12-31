@@ -28,7 +28,7 @@
 Свои слова добавляются в `config/voicedelete/aliases.json`:
 
 ```json
-{"коренная порода": ["minecraft:bedrock"], "зелёный монстр": ["minecraft:creeper"], "камни": ["minecraft:stone", "minecraft:cobblestone"]}
+{"коренная порода": ["minecraft:bedrock"], "коренные породы": ["minecraft:bedrock"], "зелёный монстр": ["minecraft:creeper"], "камни": ["minecraft:stone", "minecraft:cobblestone"]}
 ```
 
 Слова, которых нет в словаре модели Vosk, не распознаются, даже если они есть в этом файле.

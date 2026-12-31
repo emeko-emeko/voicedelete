@@ -93,7 +93,7 @@ public final class VoiceDeleteMod implements ModInitializer {
 			if (Files.notExists(aliases)) {
 				Files.createDirectories(dir);
 				Files.writeString(aliases, 
-						"{\"коренная порода\":[\"minecraft:bedrock\"],\"зелёный монстр\":[\"minecraft:creeper\"]}\n");
+						"{\"коренная порода\":[\"minecraft:bedrock\"],\"коренные породы\":[\"minecraft:bedrock\"],\"зелёный монстр\":[\"minecraft:creeper\"]}\n");
 			}
 			new Gson().fromJson(Files.readString(aliases), new TypeToken<Map<String, List<String>>>() {})
 					.forEach((phrase, ids) -> ids.forEach(id -> catalog.add(phrase, id)));
