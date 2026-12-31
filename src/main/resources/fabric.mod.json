@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "voicedelete",
+  "version": "${version}",
+  "name": "VoiceDelete",
+  "description": "Названный голосом блок или существо исчезает из чанка говорящего.",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.voicedelete.VoiceDeleteMod"],
+    "voicechat": ["dev.voicedelete.VoicePlugin"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*",
+    "voicechat": "*"
+  }
+}
