@@ -130,7 +130,7 @@ public final class VoiceDeleteMod implements ModInitializer {
 		return new Gson().fromJson(json, new TypeToken<Map<String, Family>>() {});
 	}
 
-	/** Tokens are whole "_" separated parts of the id: "stone" is not in redstone_ore. */
+	/** A token is a whole "_" separated part of the id ("stone" is not in redstone_ore) or the whole id path. */
 	static void addFamilies(Catalog catalog, Map<String, Family> families) {
 		Stream.concat(
 				BuiltInRegistries.BLOCK.stream().filter(b -> !b.defaultBlockState().isAir()).map(BuiltInRegistries.BLOCK::getKey),
@@ -138,7 +138,7 @@ public final class VoiceDeleteMod implements ModInitializer {
 				.forEach(id -> {
 					List<String> parts = List.of(id.getPath().split("_"));
 					for (Family family : families.values()) {
-						if (family.tokens().stream().anyMatch(parts::contains)) {
+						if (family.tokens().stream().anyMatch(parts::contains) || family.tokens().contains(id.getPath())) {
 							family.words().forEach(word -> catalog.add(word, id.toString()));
 						}
 					}

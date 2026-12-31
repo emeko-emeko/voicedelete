@@ -88,6 +88,51 @@ class VoiceDeleteModTest {
 		assertEquals(Set.of(), c.match("он мне не верит, перед столом стоит пора"));
 	}
 
+	@Test
+	void kelpNetherrackAndDebris() throws IOException {
+		Catalog c = new Catalog();
+		VoiceDeleteMod.addFamilies(c, VoiceDeleteMod.families(VoiceDeleteMod.defaultFamilies()));
+		assertHas(c, "ламинарию", "kelp", "kelp_plant", "dried_kelp_block");
+		assertHas(c, "kelp", "kelp", "kelp_plant");
+		assertHas(c, "водоросли", "kelp", "kelp_plant");
+		for (String talk : new String[] {"незерак", "незерака", "netherrack", "nether rack", "адский камень"}) {
+			assertHas(c, talk, "netherrack");
+		}
+		assertLacks(c, "адский камень", "stone");
+		assertHas(c, "древних обломков", "ancient_debris");
+		assertHas(c, "debris", "ancient_debris");
+	}
+
+	@Test
+	void turfAndSpokenSubstitutes() throws IOException {
+		Catalog c = new Catalog();
+		VoiceDeleteMod.addFamilies(c, VoiceDeleteMod.families(VoiceDeleteMod.defaultFamilies()));
+		assertHas(c, "земля", "dirt", "grass_block");
+		assertHas(c, "dirt", "grass_block");
+		assertHas(c, "земля", "short_grass", "tall_grass", "bush");
+		assertLacks(c, "земля", "seagrass", "tall_seagrass");
+		assertHas(c, "адский металл", "netherite_block", "ancient_debris");
+		assertHas(c, "белый камень", "diorite");
+		assertLacks(c, "белый камень", "stone");
+		assertHas(c, "серый камень", "andesite");
+		assertLacks(c, "серый камень", "stone");
+	}
+
+	/** What the models wrote in the game log for a live voice. */
+	@Test
+	void heardFromLiveVoice() throws IOException {
+		Catalog c = new Catalog();
+		VoiceDeleteMod.addFamilies(c, VoiceDeleteMod.families(VoiceDeleteMod.defaultFamilies()));
+		for (String talk : new String[] {"назир ак", "на за рак", "назира как", "датский камень"}) {
+			assertHas(c, talk, "netherrack");
+		}
+		assertLacks(c, "датский камень", "stone");
+		assertHas(c, "тебя рид", "diorite");
+		assertHas(c, "тебя ред", "diorite");
+		assertHas(c, "клипер", "creeper");
+		assertHas(c, "льдина", "ice", "packed_ice");
+	}
+
 	private static void assertHas(Catalog c, String text, String... paths) {
 		Set<String> found = c.match(text);
 		for (String path : paths) {

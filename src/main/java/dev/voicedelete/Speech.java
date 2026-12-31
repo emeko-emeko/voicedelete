@@ -29,6 +29,8 @@ import org.vosk.Recognizer;
 /** Turns 48 kHz mono audio into game ids. Vosk objects live on one worker thread. */
 final class Speech implements AutoCloseable {
 	private static final Logger LOG = LoggerFactory.getLogger("voicedelete");
+	/** -Dvoicedelete.log=true writes what was heard; off by default, it is other people's talk. */
+	private static final boolean LOG_HEARD = Boolean.getBoolean("voicedelete.log");
 
 	/** Where the speaker was; level and chunk are read on the server thread. */
 	record Spot(UUID player, ServerLevel level, ChunkPos chunk) {}
@@ -50,7 +52,7 @@ final class Speech implements AutoCloseable {
 	private final BiConsumer<Spot, Set<String>> onIds;
 	private final List<Model> models = new ArrayList<>();
 	private final Map<UUID, Session> sessions = new HashMap<>();
-	private final Utterances utterances = new Utterances(600);
+	private final Utterances utterances = new Utterances(350);
 	// DiscardPolicy: packets arriving after close() are dropped silently
 	private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1,
 			Thread.ofPlatform().name("voicedelete-speech").daemon().factory(), new ThreadPoolExecutor.DiscardPolicy());
@@ -173,6 +175,10 @@ final class Speech implements AutoCloseable {
 					collect(session.heard.get(i), session.recognizers.get(i).getFinalResult());
 				}
 				Set<String> found = catalog.match(session.heard);
+				if (LOG_HEARD) {
+					// one list per model, in the order ru, en
+					LOG.info("heard {} -> {}", session.heard, found);
+				}
 				session.heard.forEach(List::clear);
 				Spot spot = session.spot;
 				session.spot = null;
