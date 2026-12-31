@@ -12,6 +12,7 @@ import java.util.Set;
 /** Spoken phrase to game ids. Fill it completely before sharing between threads. */
 final class Catalog {
 	private final Map<String, Set<String>> ids = new HashMap<>();
+	private final Set<String> spoken = new LinkedHashSet<>();
 	private int longest;
 
 	void add(String phrase, String id) {
@@ -19,6 +20,7 @@ final class Catalog {
 		if (key.isEmpty()) {
 			return;
 		}
+		spoken.add(clean(phrase));
 		ids.computeIfAbsent(key, k -> new HashSet<>()).add(id);
 		longest = Math.max(longest, key.split(" ").length);
 	}
@@ -42,11 +44,16 @@ final class Catalog {
 		return found;
 	}
 
+	/** As spoken: keeps ё, which the Russian speech model needs in its grammar. */
 	Collection<String> phrases() {
-		return ids.keySet();
+		return spoken;
 	}
 
 	static String normalize(String s) {
-		return s.toLowerCase(Locale.ROOT).replace('ё', 'е').replaceAll("[^\\p{L}\\p{Nd}]+", " ").trim();
+		return clean(s).replace('ё', 'е');
+	}
+
+	private static String clean(String s) {
+		return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{Nd}]+", " ").trim();
 	}
 }

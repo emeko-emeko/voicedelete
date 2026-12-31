@@ -7,6 +7,14 @@ import org.junit.jupiter.api.Test;
 
 class CatalogTest {
 	@Test
+	void phrasesKeepYoForSpeechVocabulary() {
+		Catalog c = new Catalog();
+		c.add("Чёрный  камень!", "minecraft:blackstone");
+		assertEquals(Set.of("чёрный камень"), Set.copyOf(c.phrases()));
+		assertEquals(Set.of("minecraft:blackstone"), c.match("черный камень"));
+	}
+
+	@Test
 	void matchesWholeWordsAndLongestPhrase() {
 		Catalog c = new Catalog();
 		c.add("Камень", "minecraft:stone");
