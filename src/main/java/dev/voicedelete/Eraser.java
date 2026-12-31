@@ -32,7 +32,7 @@ final class Eraser {
 	private static int next;
 
 	static void erase(ServerLevel level, ChunkPos chunk, Set<String> ids) {
-		level.getEntities(EntityTypeTest.forClass(Entity.class), e -> !(e instanceof Player)
+		level.getEntities(EntityTypeTest.forClass(Entity.class), e -> !(e instanceof Player) && VoiceDeleteMod.erasable(e.getType())
 				&& e.chunkPosition().equals(chunk)
 				&& ids.contains(EntityType.getKey(e.getType()).toString())).forEach(e -> {
 			// chest and hopper minecarts and chest boats would drop their contents on discard

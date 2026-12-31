@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -14,6 +15,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import java.util.stream.Stream;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -88,6 +90,16 @@ public final class VoiceDeleteMod implements ModInitializer {
 		} catch (IOException | RuntimeException e) {
 			LOG.warn("No Russian names, put ru_ru.json at {}", dir.resolve("ru_ru.json").toAbsolutePath(), e);
 		}
+		Path familiesFile = dir.resolve("families.json");
+		try {
+			if (Files.notExists(familiesFile)) {
+				Files.createDirectories(dir);
+				Files.writeString(familiesFile, defaultFamilies());
+			}
+			addFamilies(catalog, families(Files.readString(familiesFile)));
+		} catch (IOException | RuntimeException e) {
+			LOG.warn("Cannot read {}", familiesFile.toAbsolutePath(), e);
+		}
 		Path aliases = dir.resolve("aliases.json");
 		try {
 			if (Files.notExists(aliases)) {
@@ -105,6 +117,39 @@ public final class VoiceDeleteMod implements ModInitializer {
 		return loaded;
 	}
 
+	/** One material: any of the words erases every block and entity whose id has any of the tokens. */
+	record Family(List<String> words, List<String> tokens) {}
+
+	static String defaultFamilies() throws IOException {
+		try (InputStream in = VoiceDeleteMod.class.getResourceAsStream("/voicedelete-families.json")) {
+			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+		}
+	}
+
+	static Map<String, Family> families(String json) {
+		return new Gson().fromJson(json, new TypeToken<Map<String, Family>>() {});
+	}
+
+	/** Tokens are whole "_" separated parts of the id: "stone" is not in redstone_ore. */
+	static void addFamilies(Catalog catalog, Map<String, Family> families) {
+		Stream.concat(
+				BuiltInRegistries.BLOCK.stream().filter(b -> !b.defaultBlockState().isAir()).map(BuiltInRegistries.BLOCK::getKey),
+				BuiltInRegistries.ENTITY_TYPE.stream().filter(VoiceDeleteMod::erasable).map(EntityType::getKey))
+				.forEach(id -> {
+					List<String> parts = List.of(id.getPath().split("_"));
+					for (Family family : families.values()) {
+						if (family.tokens().stream().anyMatch(parts::contains)) {
+							family.words().forEach(word -> catalog.add(word, id.toString()));
+						}
+					}
+				});
+	}
+
+	/** Players and dropped items always stay. */
+	static boolean erasable(EntityType<?> type) {
+		return type != EntityType.PLAYER && type != EntityType.ITEM;
+	}
+
 	/** Key by key: several blocks share one translation, e.g. torch and wall_torch. */
 	static void addNames(Catalog catalog, Map<String, String> lang) {
 		for (Block block : BuiltInRegistries.BLOCK) {
@@ -113,7 +158,7 @@ public final class VoiceDeleteMod implements ModInitializer {
 			}
 		}
 		for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
-			if (type != EntityType.PLAYER) {
+			if (erasable(type)) {
 				Names.load(catalog, Map.of(type.getDescriptionId(), EntityType.getKey(type).toString()), lang);
 			}
 		}
