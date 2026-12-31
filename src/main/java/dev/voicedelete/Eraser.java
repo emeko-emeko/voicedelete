@@ -1,13 +1,14 @@
 package dev.voicedelete;
 
 import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.Queue;
 import java.util.Set;
 import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
@@ -30,16 +31,23 @@ final class Eraser {
 	/** Position inside the chunk reached by the first job. */
 	private static int next;
 
-	static void erase(ServerPlayer player, Set<String> ids) {
-		ServerLevel level = player.level();
-		ChunkPos chunk = player.chunkPosition();
+	static void erase(ServerLevel level, ChunkPos chunk, Set<String> ids) {
 		level.getEntities(EntityTypeTest.forClass(Entity.class), e -> !(e instanceof Player)
 				&& e.chunkPosition().equals(chunk)
-				&& ids.contains(EntityType.getKey(e.getType()).toString())).forEach(Entity::discard);
+				&& ids.contains(EntityType.getKey(e.getType()).toString())).forEach(e -> {
+			// chest and hopper minecarts and chest boats would drop their contents on discard
+			if (e instanceof Container container) {
+				container.clearContent();
+			}
+			e.discard();
+		});
 
 		Set<Block> blocks = BuiltInRegistries.BLOCK.stream()
 				.filter(b -> ids.contains(BuiltInRegistries.BLOCK.getKey(b).toString()))
-				.collect(Collectors.toSet());
+				.collect(Collectors.toCollection(HashSet::new));
+		if (blocks.contains(Blocks.WATER)) {
+			blocks.add(Blocks.BUBBLE_COLUMN);
+		}
 		Job job = new Job(level, chunk, blocks);
 		if (!blocks.isEmpty() && !JOBS.contains(job)) {
 			JOBS.add(job);

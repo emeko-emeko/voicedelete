@@ -39,7 +39,12 @@ public final class VoicePlugin implements VoicechatPlugin {
 		if (event.getVoicechat().getConnectionOf(id) == null) {
 			return;
 		}
-		speech.audio(id, decoders.computeIfAbsent(id, k -> event.getVoicechat().createDecoder()).decode(opus));
+		Speech.Spot spot = VoiceDeleteMod.spots.get(id);
+		// decode before the null check: the Opus decoder needs every packet
+		short[] pcm = decoders.computeIfAbsent(id, k -> event.getVoicechat().createDecoder()).decode(opus);
+		if (spot != null) {
+			speech.audio(spot, pcm);
+		}
 	}
 
 	private synchronized void onDisconnected(PlayerDisconnectedEvent event) {

@@ -12,10 +12,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
@@ -32,6 +34,9 @@ public final class VoiceDeleteMod implements ModInitializer {
 	/** Holds null until the models are loaded and after a failed load. */
 	static volatile CompletableFuture<Speech> speech = CompletableFuture.completedFuture(null);
 
+	/** Player positions, written on the server thread and read by the voice chat thread. */
+	static final Map<UUID, Speech.Spot> spots = new ConcurrentHashMap<>();
+
 	@Override
 	public void onInitialize() {
 		ServerLifecycleEvents.SERVER_STARTED.register(VoiceDeleteMod::start);
@@ -43,17 +48,24 @@ public final class VoiceDeleteMod implements ModInitializer {
 			});
 			speech = CompletableFuture.completedFuture(null);
 			Eraser.clear();
+			spots.clear();
 		});
-		ServerTickEvents.END_SERVER_TICK.register(server -> Eraser.tick());
+		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+				spots.put(p.getUUID(), new Speech.Spot(p.getUUID(), p.level(), p.chunkPosition()));
+			}
+			Eraser.tick();
+		});
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> spots.remove(handler.getPlayer().getUUID()));
 	}
 
 	private static void start(MinecraftServer server) {
 		Path dir = FabricLoader.getInstance().getConfigDir().resolve("voicedelete");
 		speech = CompletableFuture.supplyAsync(() -> load(dir, server.getServerVersion(),
-				(id, ids) -> server.execute(() -> {
-					ServerPlayer player = server.getPlayerList().getPlayer(id);
-					if (player != null) {
-						Eraser.erase(player, ids);
+				(spot, ids) -> server.execute(() -> {
+					// a player who left mid-phrase erases nothing
+					if (server.getPlayerList().getPlayer(spot.player()) != null) {
+						Eraser.erase(spot.level(), spot.chunk(), ids);
 					}
 				}))).exceptionally(e -> {
 			LOG.error("VoiceDelete is off", e);
@@ -62,7 +74,7 @@ public final class VoiceDeleteMod implements ModInitializer {
 	}
 
 	/** Slow: network and speech models. */
-	static Speech load(Path dir, String mcVersion, BiConsumer<UUID, Set<String>> onIds) {
+	static Speech load(Path dir, String mcVersion, BiConsumer<Speech.Spot, Set<String>> onIds) {
 		Catalog catalog = new Catalog();
 		try (InputStream in = Language.class.getResourceAsStream("/assets/minecraft/lang/en_us.json")) {
 			Map<String, String> english = new HashMap<>();
@@ -80,7 +92,8 @@ public final class VoiceDeleteMod implements ModInitializer {
 		try {
 			if (Files.notExists(aliases)) {
 				Files.createDirectories(dir);
-				Files.writeString(aliases, "{\"взрывун\":[\"minecraft:creeper\"]}\n");
+				Files.writeString(aliases, 
+						"{\"коренная порода\":[\"minecraft:bedrock\"],\"зелёный монстр\":[\"minecraft:creeper\"]}\n");
 			}
 			new Gson().fromJson(Files.readString(aliases), new TypeToken<Map<String, List<String>>>() {})
 					.forEach((phrase, ids) -> ids.forEach(id -> catalog.add(phrase, id)));
@@ -88,7 +101,7 @@ public final class VoiceDeleteMod implements ModInitializer {
 			LOG.warn("Cannot read {}", aliases.toAbsolutePath(), e);
 		}
 		Speech loaded = new Speech(dir.resolve("models"), catalog, onIds);
-		LOG.info("VoiceDelete knows {} phrases", catalog.phrases().size());
+		LOG.info("VoiceDelete knows {} phrases", catalog.size());
 		return loaded;
 	}
 

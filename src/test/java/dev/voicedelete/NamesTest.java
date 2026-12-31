@@ -17,8 +17,9 @@ class NamesTest {
 		Names.load(c,
 				Map.of("block.minecraft.stone", "minecraft:stone", "entity.minecraft.cow", "minecraft:cow"),
 				Map.of("block.minecraft.stone", "Камень", "item.minecraft.stick", "Палка"));
-		assertEquals(Set.of("minecraft:stone"), c.match("камень палка"));
-		assertEquals(Set.of("камень"), Set.copyOf(c.phrases()));
+		assertEquals(Set.of("minecraft:stone"), c.match("камень"));
+		assertEquals(Set.of(), c.match("палка"));
+		assertEquals(1, c.size());
 	}
 
 	@Test
