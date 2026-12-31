@@ -1,6 +1,8 @@
 package dev.voicedelete;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -8,7 +10,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,16 +33,16 @@ final class Speech implements AutoCloseable {
 	/** Where the speaker was; level and chunk are read on the server thread. */
 	record Spot(UUID player, ServerLevel level, ChunkPos chunk) {}
 
-	/** One phrase being spoken: texts[i] collects what recognizers[i] has heard. */
+	/** One phrase being spoken: heard[i] collects what recognizers[i] has heard. */
 	private static final class Session {
 		final List<Recognizer> recognizers;
-		final List<StringBuilder> texts;
+		final List<List<Catalog.Word>> heard;
 		/** Where the phrase started, null between phrases. */
 		Spot spot;
 
 		Session(List<Recognizer> recognizers) {
 			this.recognizers = recognizers;
-			this.texts = recognizers.stream().map(r -> new StringBuilder()).toList();
+			this.heard = recognizers.stream().<List<Catalog.Word>>map(r -> new ArrayList<>()).toList();
 		}
 	}
 
@@ -112,7 +113,7 @@ final class Speech implements AutoCloseable {
 				for (int i = 0; i < session.recognizers.size(); i++) {
 					Recognizer r = session.recognizers.get(i);
 					if (r.acceptWaveForm(pcm, pcm.length)) {
-						collect(session.texts.get(i), r.getResult());
+						collect(session.heard.get(i), r.getResult());
 					}
 				}
 			} catch (RuntimeException e) {
@@ -150,7 +151,10 @@ final class Speech implements AutoCloseable {
 		// full vocabulary: with a grammar of names, ordinary talk is forced into the closest name
 		return new Session(models.stream().map(m -> {
 			try {
-				return new Recognizer(m, 48000f);
+				Recognizer r = new Recognizer(m, 48000f);
+				// per-word times and confidence, for checking one model against the other
+				r.setWords(true);
+				return r;
 			} catch (IOException e) {
 				throw new UncheckedIOException(e);
 			}
@@ -165,13 +169,11 @@ final class Speech implements AutoCloseable {
 				if (session == null) {
 					continue;
 				}
-				Set<String> found = new HashSet<>();
 				for (int i = 0; i < session.recognizers.size(); i++) {
-					StringBuilder text = session.texts.get(i);
-					collect(text, session.recognizers.get(i).getFinalResult());
-					found.addAll(catalog.match(text.toString()));
-					text.setLength(0);
+					collect(session.heard.get(i), session.recognizers.get(i).getFinalResult());
 				}
+				Set<String> found = catalog.match(session.heard);
+				session.heard.forEach(List::clear);
 				Spot spot = session.spot;
 				session.spot = null;
 				if (!found.isEmpty()) {
@@ -183,9 +185,17 @@ final class Speech implements AutoCloseable {
 		}
 	}
 
-	private static void collect(StringBuilder text, String result) {
-		JsonObject json = new Gson().fromJson(result, JsonObject.class);
-		text.append(json.get("text").getAsString()).append(' ');
+	/** A result with nothing heard has no "result" array. */
+	private static void collect(List<Catalog.Word> heard, String result) {
+		JsonArray words = new Gson().fromJson(result, JsonObject.class).getAsJsonArray("result");
+		if (words == null) {
+			return;
+		}
+		for (JsonElement element : words) {
+			JsonObject word = element.getAsJsonObject();
+			heard.add(new Catalog.Word(word.get("word").getAsString(), word.get("start").getAsDouble(),
+					word.get("end").getAsDouble(), word.get("conf").getAsDouble()));
+		}
 	}
 
 	private static void close(Session session) {

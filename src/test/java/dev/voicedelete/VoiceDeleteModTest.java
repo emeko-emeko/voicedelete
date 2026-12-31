@@ -72,6 +72,22 @@ class VoiceDeleteModTest {
 		assertEquals(Set.of("minecraft:iron_door"), c.match("тут железная дверь есть"));
 	}
 
+	@Test
+	void creeperAndSoundAlikes() throws IOException {
+		Catalog c = new Catalog();
+		VoiceDeleteMod.addFamilies(c, VoiceDeleteMod.families(VoiceDeleteMod.defaultFamilies()));
+		for (String talk : new String[] {"creep", "creeps", "криперс", "крик пир"}) {
+			assertHas(c, talk, "creeper");
+		}
+		assertHas(c, "nether right", "netherite_block", "ancient_debris");
+		assertHas(c, "индезит", "andesite");
+		assertHas(c, "рид стоун", "redstone_ore");
+		assertLacks(c, "рид стоун", "stone");
+		assertHas(c, "черна камень", "blackstone");
+		assertLacks(c, "черна камень", "stone");
+		assertEquals(Set.of(), c.match("он мне не верит, перед столом стоит пора"));
+	}
+
 	private static void assertHas(Catalog c, String text, String... paths) {
 		Set<String> found = c.match(text);
 		for (String path : paths) {
